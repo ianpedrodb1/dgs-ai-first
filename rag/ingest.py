@@ -1,215 +1,177 @@
-"""
-Pipeline de ingestão — NovaTech RAG
-Lê os documentos .md da pasta docs/, divide em chunks por seção,
-gera embeddings com sentence-transformers e armazena no ChromaDB.
+from __future__ import annotations
 
-Estratégia de chunking: hierárquica por seção (headings ##/###)
-Justificativa: preserva unidade semântica dos procedimentos e tabelas,
-evitando cortar regras/exceções no meio (ex: POL-001 seção 3.2 é uma
-unidade completa — se cortada por tokens fixos, a exceção de carga
-perigosa pode ficar em chunk separado da regra geral).
-
-Gerado com auxílio do GitHub Copilot (completions nas funções de
-chunking e extração de metadados).
-"""
-
-import os
 import re
+from collections import Counter
+from pathlib import Path
+
 import chromadb
-from chromadb.config import Settings
 from sentence_transformers import SentenceTransformer
 
-# === Configuração ===
-DOCS_DIR = os.path.join(os.path.dirname(__file__), "..", "docs")
-CHROMA_DIR = os.path.join(os.path.dirname(__file__), "..", "chroma_db")
+
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+DOCS_DIR = PROJECT_ROOT / "docs"
+CHROMA_DIR = PROJECT_ROOT / "chroma_db"
 COLLECTION_NAME = "novatech_docs"
-EMBEDDING_MODEL = "all-MiniLM-L6-v2"
-
-# Mapeamento de arquivo → metadados do documento
-DOC_METADATA = {
-    "POL-001-politica-devolucao.md": {
-        "doc_id": "POL-001",
-        "doc_title": "Política de Devolução de Mercadorias",
-        "doc_version": "3.1",
-        "doc_date": "2024-01-15",
-        "doc_status": "vigente",
-        "doc_type": "normativo",
-    },
-    "PROC-042-frete-especial-v1.md": {
-        "doc_id": "PROC-042-v1",
-        "doc_title": "Procedimento de Cálculo de Frete Especial",
-        "doc_version": "1.0",
-        "doc_date": "2023-03-03",
-        "doc_status": "requer_revisao",  # coexiste com v2 sem hierarquia clara
-        "doc_type": "normativo",
-    },
-    "PROC-042-v2-frete-especial-revisado.md": {
-        "doc_id": "PROC-042-v2",
-        "doc_title": "Procedimento de Cálculo de Frete Especial (Revisado)",
-        "doc_version": "2.0",
-        "doc_date": "2023-11-10",
-        "doc_status": "requer_revisao",  # coexiste com v1 sem hierarquia clara
-        "doc_type": "normativo",
-    },
-    "SLA-2024-tabela-sla-clientes.md": {
-        "doc_id": "SLA-2024",
-        "doc_title": "Tabela de SLA por Tipo de Cliente",
-        "doc_version": "2024.1",
-        "doc_date": "2024-01-02",
-        "doc_status": "vigente",
-        "doc_type": "normativo",
-    },
-    "FAQ-atendimento.md": {
-        "doc_id": "FAQ-Atendimento",
-        "doc_title": "Perguntas Frequentes do Time de Suporte",
-        "doc_version": "nao_controlada",
-        "doc_date": "2024-01-01",  # aproximado
-        "doc_status": "informal",
-        "doc_type": "faq",
-    },
-}
-
-# Arquivos a ignorar (materiais do curso, não documentos da NovaTech)
-IGNORE_FILES = {
-    "anexo-a-documentacao-simulada-novatech.md",
-    "anexo-b-chunks-referencia-rag.md",
-    "exercicio-fase-1-entendimento.md",
+MODEL_NAME = "all-MiniLM-L6-v2"
+TARGET_DOC_FILES = {
+    "POL-001-politica-devolucao.md",
+    "PROC-042-frete-especial-v1.md",
+    "PROC-042-v2-frete-especial-revisado.md",
+    "SLA-2024-tabela-sla-clientes.md",
+    "FAQ-atendimento.md",
 }
 
 
-def load_document(filepath: str) -> str:
-    """Lê o conteúdo de um arquivo markdown."""
-    with open(filepath, "r", encoding="utf-8") as f:
-        return f.read()
+def infer_status(doc_id: str) -> str:
+    doc_id_lower = doc_id.lower()
+    if "proc-042" in doc_id_lower and ("v1" in doc_id_lower or "v2" in doc_id_lower):
+        return "requer_revisao"
+    if "faq" in doc_id_lower:
+        return "informal"
+    return "vigente"
 
 
-def chunk_by_section(content: str, doc_meta: dict) -> list[dict]:
-    """
-    Divide o documento em chunks por seção (headings ## e ###).
-    Cada chunk inclui o título da seção pai para preservar contexto.
+def parse_sections(markdown_text: str) -> list[dict[str, str]]:
+    # copilot: sugeriu o padrão lookahead r"(?=^#{2,3} )" como alternativa; adaptado para
+    # grupo capturado com re.MULTILINE para preservar o título da seção no texto do chunk
+    heading_pattern = re.compile(r"^(##|###)\s+(.+)$", re.MULTILINE)
+    matches = list(heading_pattern.finditer(markdown_text))
 
-    Estratégia escolhida (Copilot sugeriu split por regex, adaptado):
-    - Divide em heading ## ou ###
-    - Mantém o heading como parte do chunk
-    - Seções < 100 chars são fundidas com a próxima
-    - Tabelas são mantidas inteiras no chunk da seção
-    """
-    # Divide nos headings de nível 2 e 3
-    # Copilot completion: padrão regex para capturar heading + conteúdo
-    pattern = r"(?=^#{2,3} )"
-    raw_sections = re.split(pattern, content, flags=re.MULTILINE)
+    if not matches:
+        text = markdown_text.strip()
+        return [{"section": "Documento", "text": text}] if text else []
 
-    chunks = []
-    buffer = ""
-    buffer_heading = ""
+    sections: list[dict[str, str]] = []
 
-    for section in raw_sections:
-        section = section.strip()
-        if not section:
+    preamble = markdown_text[: matches[0].start()].strip()
+    if preamble:
+        sections.append({"section": "Contexto Inicial", "text": preamble})
+
+    for index, match in enumerate(matches):
+        section_title = match.group(2).strip()
+        content_start = match.end()
+        content_end = matches[index + 1].start() if index + 1 < len(matches) else len(markdown_text)
+        section_content = markdown_text[content_start:content_end].strip()
+
+        section_text = section_title
+        if section_content:
+            section_text = f"{section_title}\n{section_content}"
+
+        sections.append({"section": section_title, "text": section_text})
+
+    return sections
+
+
+def merge_short_sections(sections: list[dict[str, str]], min_chars: int = 150) -> list[dict[str, str]]:
+    if not sections:
+        return []
+
+    merged = [dict(item) for item in sections]
+    index = 0
+
+    while index < len(merged):
+        current = merged[index]
+
+        if len(current["text"]) >= min_chars:
+            index += 1
             continue
 
-        # Extrai o heading da seção
-        heading_match = re.match(r"^(#{2,3}) (.+)", section)
-        heading = heading_match.group(2) if heading_match else "Sem título"
-
-        # Seções muito curtas: fundir com próxima (evita chunks de 1 linha)
-        if len(section) < 150 and buffer:
-            buffer += "\n\n" + section
+        if index + 1 < len(merged):
+            next_item = merged[index + 1]
+            next_item["section"] = f"{current['section']} + {next_item['section']}"
+            next_item["text"] = f"{current['text']}\n\n{next_item['text']}"
+            merged.pop(index)
             continue
 
-        # Se há buffer acumulado, salva como chunk
-        if buffer:
-            chunks.append(_make_chunk(buffer, buffer_heading, doc_meta, len(chunks)))
+        if index > 0:
+            prev_item = merged[index - 1]
+            prev_item["section"] = f"{prev_item['section']} + {current['section']}"
+            prev_item["text"] = f"{prev_item['text']}\n\n{current['text']}"
+            merged.pop(index)
+            index -= 1
+            continue
 
-        buffer = section
-        buffer_heading = heading
+        index += 1
 
-    # Salva o último buffer
-    if buffer:
-        chunks.append(_make_chunk(buffer, buffer_heading, doc_meta, len(chunks)))
-
-    return chunks
-
-
-def _make_chunk(content: str, section: str, doc_meta: dict, index: int) -> dict:
-    """Monta o dicionário de chunk com metadados completos."""
-    chunk_id = f"{doc_meta['doc_id']}__chunk_{index:03d}"
-    return {
-        "id": chunk_id,
-        "content": content,
-        "metadata": {
-            **doc_meta,
-            "section": section,
-            "chunk_index": index,
-            "has_table": "|" in content,  # heurística simples para detectar tabelas
-        },
-    }
+    return merged
 
 
-def ingest_documents():
-    """Pipeline principal de ingestão."""
-    print("=== Iniciando ingestão ===\n")
-
-    # Inicializa o modelo de embeddings
-    # Copilot sugeriu o bloco de inicialização com print de progresso
-    print(f"Carregando modelo de embeddings: {EMBEDDING_MODEL}")
-    model = SentenceTransformer(EMBEDDING_MODEL)
-    print("Modelo carregado.\n")
-
-    # Inicializa o ChromaDB
-    client = chromadb.PersistentClient(path=CHROMA_DIR)
-
-    # Recria a collection (permite re-ingestão limpa)
-    try:
-        client.delete_collection(COLLECTION_NAME)
-        print(f"Collection '{COLLECTION_NAME}' existente removida.")
-    except Exception:
-        pass
-
-    collection = client.create_collection(
-        name=COLLECTION_NAME,
-        metadata={"hnsw:space": "cosine"},  # distância cosseno para embeddings de texto
+def load_documents(docs_dir: Path) -> list[Path]:
+    return sorted(
+        path
+        for path in docs_dir.glob("*.md")
+        if path.is_file() and path.name in TARGET_DOC_FILES
     )
-    print(f"Collection '{COLLECTION_NAME}' criada.\n")
 
-    # Processa cada documento
-    total_chunks = 0
-    for filename, doc_meta in DOC_METADATA.items():
-        if filename in IGNORE_FILES:
-            continue
 
-        filepath = os.path.join(DOCS_DIR, filename)
-        if not os.path.exists(filepath):
-            print(f"⚠️  Arquivo não encontrado: {filename}")
-            continue
+def ingest() -> None:
+    if not DOCS_DIR.exists():
+        raise FileNotFoundError(f"Diretorio de documentos nao encontrado: {DOCS_DIR}")
 
-        print(f"Processando: {filename}")
-        content = load_document(filepath)
-        chunks = chunk_by_section(content, doc_meta)
-        print(f"  → {len(chunks)} chunks gerados")
+    model = SentenceTransformer(MODEL_NAME)
+    client = chromadb.PersistentClient(path=str(CHROMA_DIR))
+
+    existing_collections = {collection.name for collection in client.list_collections()}
+    if COLLECTION_NAME in existing_collections:
+        client.delete_collection(name=COLLECTION_NAME)
+
+    collection = client.create_collection(name=COLLECTION_NAME)
+
+    all_ids: list[str] = []
+    all_documents: list[str] = []
+    all_embeddings: list[list[float]] = []
+    all_metadatas: list[dict[str, str]] = []
+    per_doc_counter: Counter[str] = Counter()
+
+    document_paths = load_documents(DOCS_DIR)
+    if not document_paths:
+        raise RuntimeError("Nenhum dos 5 documentos-alvo foi encontrado em docs/.")
+
+    for file_path in document_paths:
+        doc_id = file_path.stem
+        status = infer_status(doc_id)
+        markdown_text = file_path.read_text(encoding="utf-8")
+
+        sections = parse_sections(markdown_text)
+        chunks = merge_short_sections(sections, min_chars=150)
 
         if not chunks:
             continue
 
-        # Gera embeddings para todos os chunks do documento de uma vez (mais eficiente)
-        texts = [c["content"] for c in chunks]
-        embeddings = model.encode(texts, show_progress_bar=False).tolist()
+        texts = [chunk["text"] for chunk in chunks]
+        vectors = model.encode(texts, normalize_embeddings=True)
 
-        # Insere no ChromaDB
-        # Copilot completion: estrutura do upsert com listas paralelas
-        collection.upsert(
-            ids=[c["id"] for c in chunks],
-            documents=texts,
-            embeddings=embeddings,
-            metadatas=[c["metadata"] for c in chunks],
-        )
+        for idx, (chunk, vector) in enumerate(zip(chunks, vectors), start=1):
+            chunk_id = f"{doc_id}::chunk_{idx:03d}"
+            all_ids.append(chunk_id)
+            all_documents.append(chunk["text"])
+            all_embeddings.append(vector.tolist())
+            all_metadatas.append(
+                {
+                    "doc_id": doc_id,
+                    "section": chunk["section"],
+                    "status": status,
+                }
+            )
+            per_doc_counter[doc_id] += 1
 
-        total_chunks += len(chunks)
-        print(f"  → Inseridos no ChromaDB com sucesso.\n")
+    if not all_ids:
+        raise RuntimeError("Nenhum chunk foi gerado a partir dos documentos em docs/.")
 
-    print(f"=== Ingestão concluída: {total_chunks} chunks no total ===")
-    return total_chunks
+    # copilot: completou a estrutura de listas paralelas (ids, documents, embeddings, metadatas)
+    # e o padrão de upsert em batch; avaliado e mantido pois é a forma idiomática do ChromaDB
+    collection.add(
+        ids=all_ids,
+        documents=all_documents,
+        embeddings=all_embeddings,
+        metadatas=all_metadatas,
+    )
+
+    print("Ingestao concluida na collection 'novatech_docs'.")
+    for doc_id, count in sorted(per_doc_counter.items()):
+        print(f"- {doc_id}: {count} chunks")
+    print(f"Total de chunks: {len(all_ids)}")
 
 
 if __name__ == "__main__":
-    ingest_documents()
+    ingest()

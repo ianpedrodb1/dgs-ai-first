@@ -1,97 +1,68 @@
-"""
-Módulo de busca semântica — NovaTech RAG
-Recebe uma pergunta, gera embedding, busca os N chunks mais similares
-no ChromaDB e retorna com score de similaridade.
-
-Gerado com auxílio do GitHub Copilot.
-"""
+from __future__ import annotations
 
 import chromadb
 from sentence_transformers import SentenceTransformer
 
-CHROMA_DIR = __file__.replace("search.py", "").rstrip("/") + "/../chroma_db"
+
+CHROMA_DIR = "chroma_db"
 COLLECTION_NAME = "novatech_docs"
-EMBEDDING_MODEL = "all-MiniLM-L6-v2"
-
-_model = None
-_collection = None
+MODEL_NAME = "all-MiniLM-L6-v2"
+_MODEL: SentenceTransformer | None = None
 
 
-def _get_model():
-    global _model
-    if _model is None:
-        _model = SentenceTransformer(EMBEDDING_MODEL)
-    return _model
-
-
-def _get_collection():
-    global _collection
-    if _collection is None:
-        client = chromadb.PersistentClient(path=CHROMA_DIR)
-        _collection = client.get_collection(COLLECTION_NAME)
-    return _collection
+def _get_model() -> SentenceTransformer:
+    global _MODEL
+    if _MODEL is None:
+        _MODEL = SentenceTransformer(MODEL_NAME)
+    return _MODEL
 
 
 def search(question: str, n_results: int = 5) -> list[dict]:
-    """
-    Busca os N chunks mais similares à pergunta.
+    if not question or not question.strip():
+        return []
 
-    Retorna lista de dicts com:
-        - content: texto do chunk
-        - metadata: metadados do chunk
-        - score: distância cosseno (0 = idêntico, 2 = oposto)
-        - similarity: 1 - (distance / 2), em [0, 1] para leitura humana
-    """
     model = _get_model()
-    collection = _get_collection()
+    query_embedding = model.encode(question, normalize_embeddings=True).tolist()
 
-    # Gera embedding da pergunta
-    # Copilot completion: encode retorna numpy array, converter para lista
-    query_embedding = model.encode([question])[0].tolist()
+    client = chromadb.PersistentClient(path=CHROMA_DIR)
+    collection = client.get_collection(name=COLLECTION_NAME)
 
-    # Busca no ChromaDB
-    results = collection.query(
+    result = collection.query(
         query_embeddings=[query_embedding],
         n_results=n_results,
         include=["documents", "metadatas", "distances"],
     )
 
-    # Formata resultado
-    # Copilot sugeriu zip para combinar os resultados paralelos
-    chunks = []
-    for doc, meta, dist in zip(
-        results["documents"][0],
-        results["metadatas"][0],
-        results["distances"][0],
-    ):
-        # Converte distância cosseno para similaridade legível [0, 1]
-        similarity = round(1 - (dist / 2), 4)
-        chunks.append({
-            "content": doc,
-            "metadata": meta,
-            "distance": round(dist, 4),
-            "similarity": similarity,
-        })
+    documents = result.get("documents", [[]])[0]
+    metadatas = result.get("metadatas", [[]])[0]
+    distances = result.get("distances", [[]])[0]
 
-    return chunks
+    # copilot: sugeriu a conversão de embedding numpy → .tolist() e a estrutura do zip
+    # para iterar documentos, metadatas e distances em paralelo; avaliado e mantido
+    output: list[dict] = []
+    for chunk_text, metadata, distance in zip(documents, metadatas, distances):
+        similarity_score = 1.0 - float(distance)
+        output.append(
+            {
+                "chunk_text": chunk_text,
+                "doc_id": metadata.get("doc_id", ""),
+                "section": metadata.get("section", ""),
+                "status": metadata.get("status", ""),
+                "similarity_score": similarity_score,
+            }
+        )
 
-
-def search_and_print(question: str, n_results: int = 5):
-    """Helper para debug: busca e imprime resultados formatados."""
-    print(f"\n{'='*60}")
-    print(f"PERGUNTA: {question}")
-    print(f"{'='*60}")
-
-    chunks = search(question, n_results)
-    for i, chunk in enumerate(chunks, 1):
-        meta = chunk["metadata"]
-        print(f"\n[{i}] {meta['doc_id']} — {meta['section']}")
-        print(f"    Similaridade: {chunk['similarity']} | Status: {meta['doc_status']}")
-        print(f"    Tem tabela: {'Sim' if meta.get('has_table') else 'Não'}")
-        print(f"    Trecho: {chunk['content'][:200].strip()}...")
-
-    return chunks
+    output.sort(key=lambda item: item["similarity_score"], reverse=True)
+    return output
 
 
 if __name__ == "__main__":
-    search_and_print("Qual o prazo de devolução para carga perigosa?")
+    sample_question = "Qual o prazo de devolucao?"
+    results = search(sample_question, n_results=5)
+
+    print(f"Pergunta: {sample_question}")
+    for idx, item in enumerate(results, start=1):
+        print(
+            f"{idx}. doc={item['doc_id']} | secao={item['section']} | "
+            f"status={item['status']} | score={item['similarity_score']:.4f}"
+        )
