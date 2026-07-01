@@ -1,6 +1,14 @@
-# dgs-avaliar-foundation-c2
+---
+name: dgs-avaliar-foundation-c2
+description: Framework base de avaliação da Trilha AI First DGS — Cenário 2 (Fase de Estruturação do Trabalho). Carrega as 5 dimensões (D1–D5), escala 1–3, tabela de classificação e regras de corte específicas do cenário 2. Usar em conjunto com a skill do papel específico (dgs-avaliar-desenvolvedor-c2, etc.).
+trigger: Usado automaticamente pelas skills dgs-avaliar-*-c2 como dependência.
+---
 
-Framework base de avaliação da Trilha AI First DGS — Cenário 2 (Fase de Estruturação do Trabalho). Carrega as 5 dimensões (D1–D5), escala 1–3, tabela de classificação e regras de corte específicas do cenário 2. Usar em conjunto com a skill do papel específico (dgs-avaliar-desenvolvedor-c2, etc.).
+# Skill de Avaliação — Foundation (Cenário 2)
+
+> **Programa:** Trilha de Certificação AI First — Engenharia de Software Agêntica (DGS / DB1 Global Software)
+> **Escopo:** Cenário-Âncora 2 — Fase de Estruturação do Trabalho (exercícios 2.1, 2.2, 2.3 de cada papel)
+> **Tópicos avaliados:** MCP, Recorte de Domínio e SDD, AGENTS.md, Skills
 
 ---
 
@@ -56,7 +64,7 @@ Framework base de avaliação da Trilha AI First DGS — Cenário 2 (Fase de Est
 | Situação | Consequência |
 |----------|-------------|
 | Exercício de teste com Copilot sem evidência real de geração/avaliação | D2 ≤ 1 |
-| Dev 2.1 (MCP) ou TL 2.2 (health check) sem evidência de execução real dos servers locais | D2 ≤ 1 |
+| Dev 2.1 (MCP) sem evidência de execução real dos servers locais | D2 ≤ 1 |
 | Iteração pedida mas v1 ≈ v2 (mudanças cosméticas) | D2 ≤ 1 |
 | AGENTS.md ou skill narrativo em vez de prescritivo | D3 ≤ 1 |
 | Evidência de uso de ferramenta ausente quando exigida | D2 ≤ 2 |

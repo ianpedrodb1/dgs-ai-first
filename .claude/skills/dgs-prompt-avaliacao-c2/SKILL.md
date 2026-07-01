@@ -1,20 +1,33 @@
-# dgs-prompt-avaliacao-c2
+---
+name: dgs-prompt-avaliacao-c2
+description: Gera o prompt padrão de avaliação da Trilha AI First DGS — Cenário 2 pronto para colar no Claude, ChatGPT ou Copilot. Pede papel, cenário e exercício, depois monta o prompt completo com as instruções de score (D1–D5), verificação de artefatos machine-readable e formato de resposta.
+trigger: Quando o usuário quer avaliar um entregável do Cenário 2 da Trilha AI First DGS e precisa do prompt de avaliação para usar em outro LLM.
+---
 
-Gera o prompt padrão de avaliação da Trilha AI First DGS — Cenário 2 pronto para colar no Claude, ChatGPT ou Copilot. Pede papel, cenário e exercício, depois monta o prompt completo com as instruções de score (D1–D5), verificação de artefatos machine-readable e formato de resposta. Inclui variações para auto-avaliação e avaliação em lote.
+# Prompt Padrão de Avaliação — Trilha AI First DGS (Cenário 2)
+
+Ao usar esta skill, pergunte ao usuário:
+1. **Papel** do participante: Delivery Manager / Product Specialist / Desenvolvedor / Tech Lead / QA
+2. **Exercício**: número e título (ex: "2.1 — Configuração de MCP servers")
+3. **Entregável**: peça que cole ou anexe o que o participante produziu
+
+Depois, instrua o usuário a montar a conversa assim:
 
 ---
 
-## Como usar esta skill
+## Passo a passo
 
-Informe:
-- **Papel:** Desenvolvedor / Tech Lead / Product Specialist / Delivery Manager / QA
-- **Exercício:** número e título (ex: "2.1 — Configuração de MCP servers")
+**Anexar ou colar (nesta ordem):**
+1. Conteúdo da skill `dgs-avaliar-foundation-c2`
+2. Conteúdo da skill `dgs-avaliar-[papel]-c2`
+3. Enunciado completo do exercício
+4. Entregável do participante
 
-A skill monta o prompt completo para você colar no LLM de sua escolha junto com os arquivos de avaliação e seu entregável.
+**Em seguida, cole o prompt abaixo** (preenchendo os campos entre colchetes):
 
 ---
 
-## Prompt padrão
+## Prompt para copiar
 
 ```
 Você é avaliador da Trilha de Certificação AI First da DGS (DB1 Global Software).
@@ -43,7 +56,7 @@ D5 — Aplicabilidade ao Projeto: Conectado ao NovaTech? Referencia ADRs e decis
 
 REGRAS OBRIGATÓRIAS:
 - Consulte o checklist específico do exercício na skill do papel.
-- Exercícios que pedem execução real — teste com Copilot (TL 2.1/2.3), MCP servers locais no ar (Dev 2.1) e health check (TL 2.2): verificar a evidência (geração/avaliação/iteração; ou agente lendo doc/chunk/git; ou saída do health check). Sem evidência → D2 ≤ 1.
+- Exercícios que pedem execução real (MCP servers locais no ar, teste com Copilot): verificar evidência. Sem evidência → D2 ≤ 1.
 - Exercícios que pedem iteração (v1 → v2): verificar diferença concreta entre versões. V1 ≈ V2 → D2 ≤ 1.
 - AGENTS.md ou skills narrativos em vez de prescritivos → D3 ≤ 1.
 - Artefatos que ignoram decisões do cenário 1 (ADRs, context budget) → D5 ≤ 2.
@@ -87,25 +100,16 @@ FORMATO DA RESPOSTA:
 
 ## Variação: Auto-avaliação antes da entrega
 
-```
-Você é avaliador da Trilha de Certificação AI First da DGS (DB1 Global Software).
-Vou te fornecer meu entregável ANTES de submetê-lo oficialmente.
-Quero uma avaliação honesta para melhorar antes da entrega final.
+Adicione este bloco ao final do prompt padrão:
 
-Além da avaliação padrão, inclua:
+```
+Além da avaliação padrão nas 5 dimensões, inclua:
 
 ### O que fazer antes de entregar
 [Lista de melhorias priorizada por impacto — o que dá mais resultado com menos esforço primeiro.]
 
 ### Checklist de prescritividade (para exercícios de AGENTS.md/skills)
 [Revise cada regra/instrução do artefato e classifique: prescritiva (agente segue) ou narrativa (agente ignora). Sugira reescrita para as narrativas.]
-
-INFORMAÇÕES DO EXERCÍCIO:
-- Papel: [papel]
-- Cenário: 2 — Estruturação do Trabalho
-- Exercício: [número e título]
-
-[... restante igual ao prompt padrão acima ...]
 ```
 
 ---
@@ -117,9 +121,7 @@ Você é avaliador da Trilha de Certificação AI First da DGS (DB1 Global Softw
 Vou fornecer os entregáveis de [N] participantes para o mesmo exercício.
 Avalie cada um separadamente e gere tabela comparativa ao final.
 
-Ao final, identifique:
-- Padrões comuns (erros recorrentes, pontos fortes compartilhados)
-- Se algum artefato de AGENTS.md/skill é narrativo em vez de prescritivo (problema mais comum neste cenário)
+Ao final, identifique padrões comuns (erros recorrentes, pontos fortes compartilhados) e se algum artefato de AGENTS.md/skill é narrativo em vez de prescritivo.
 
 INFORMAÇÕES DO EXERCÍCIO:
 - Papel: [papel]
@@ -139,8 +141,8 @@ INFORMAÇÕES DO EXERCÍCIO:
 
 ---
 
-## Notas para o avaliador
+## Notas
 
-**Diferença principal vs cenário 1:** O cenário 2 produz artefatos consumidos por agentes (AGENTS.md, skills, `.mcp/mcp.json`, specs SDD). Verificar não só se o conteúdo está correto, mas se está em formato que um agente consegue processar. A seção "Verificação de Artefatos Machine-Readable" existe por isso.
+**Diferença principal vs cenário 1:** O cenário 2 produz artefatos consumidos por agentes (AGENTS.md, skills, `.mcp/mcp.json`, specs SDD). A avaliação verifica não só se o conteúdo está correto, mas se está em formato que um agente consegue processar.
 
-**Sobre evidência de execução real:** Vários exercícios exigem evidência de que algo rodou de fato — TL 2.1 e TL 2.3 (teste com Copilot), Dev 2.2 (revisão do código gerado), Dev 2.1 (MCP servers locais no ar: agente lendo um doc de `docs/novatech/`, recuperando chunk e lendo o git) e TL 2.2 (health check executado com saída). A evidência pode ser screenshots, exports de chat ou transcrição de terminal. Sem evidência, D2 ≤ 1.
+**Sobre evidência de execução real:** Exercícios Dev 2.1 (MCP servers no ar) e Dev 2.2 (revisão do código gerado) exigem evidência real — screenshots, exports de chat ou saída de terminal. Sem evidência, o avaliador humano deve questionar.

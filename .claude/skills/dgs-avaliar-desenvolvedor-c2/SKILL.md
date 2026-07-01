@@ -1,12 +1,27 @@
-# dgs-avaliar-desenvolvedor-c2
-
-Avalia entregáveis de Desenvolvedor na Trilha AI First DGS — Cenário 2 (exercícios 2.1, 2.2, 2.3). Cobre configuração de MCP servers, implementação com SDD e estratégia de skills do projeto. Usar com dgs-avaliar-foundation-c2.
-
 ---
+name: dgs-avaliar-desenvolvedor-c2
+description: Avalia entregáveis de Desenvolvedor na Trilha AI First DGS — Cenário 2 (exercícios 2.1, 2.2, 2.3). Cobre configuração de MCP servers, implementação com SDD e estratégia de skills do projeto. Usar com dgs-avaliar-foundation-c2.
+trigger: Quando o usuário pede avaliação de um entregável de Desenvolvedor do Cenário 2 da Trilha AI First DGS.
+---
+
+# Skill de Avaliação — Desenvolvedor (Cenário 2)
+
+> **Programa:** Trilha de Certificação AI First — DGS / DB1 Global Software
+> **Escopo:** Cenário-Âncora 2 — Fase de Estruturação do Trabalho (exercícios 2.1, 2.2, 2.3)
 
 **Perfil:** Configura a infraestrutura de agentes (MCP), implementa specs com SDD, e define a estratégia de skills. Usa Copilot como ferramenta de implementação mantendo julgamento próprio.
 
 **Ferramentas esperadas:** Claude (chat) em todos; GitHub Copilot nos exercícios 2.1 (agente com os MCP servers ativos), 2.2 e 2.3.
+
+---
+
+## Ao usar esta skill
+
+Pergunte ao usuário:
+1. **Exercício(s)** a avaliar: 2.1, 2.2, 2.3 ou todos
+2. **Entregável**: peça que cole o que o participante produziu (documentos, código, configs, prints de conversas, outputs do Copilot)
+
+Depois, avalie cada exercício fornecido usando os critérios abaixo + as dimensões D1–D5 da skill `dgs-avaliar-foundation-c2`, e produza o formato de resposta padrão.
 
 ---
 
@@ -53,6 +68,42 @@ Avalia entregáveis de Desenvolvedor na Trilha AI First DGS — Cenário 2 (exer
 
 ---
 
-## Como avaliar
+## Formato de Resposta
 
-Carregue também a skill `dgs-avaliar-foundation-c2` para ter acesso às dimensões D1–D5, escala e regras de corte. Em seguida, aplique os critérios do exercício específico sobre o entregável do participante e produza o formato de resposta padrão (resumo, scores por dimensão, pontos fortes/melhoria, classificação).
+Para cada exercício avaliado, produza:
+
+```
+## Avaliação do Exercício [número] — [título]
+
+### Resumo
+[2-3 frases sobre qualidade geral]
+
+### Scores por Dimensão
+
+| Dimensão | Score | Justificativa |
+|----------|-------|---------------|
+| D1 — Domínio Conceitual | [1-3] | [justificativa] |
+| D2 — Uso de Ferramentas | [1-3] | [justificativa] |
+| D3 — Qualidade do Entregável | [1-3] | [justificativa] |
+| D4 — Pensamento Crítico | [1-3] | [justificativa] |
+| D5 — Aplicabilidade ao Projeto | [1-3] | [justificativa] |
+
+**Score do exercício: [média, 1 casa decimal]**
+
+### Verificação de Artefatos Machine-Readable
+[Para 2.1 (.mcp/mcp.json) e 2.3 (skills): o artefato é prescritivo? Um agente conseguiria seguir? Cite o que está bom e o que é narrativo demais.]
+
+### Pontos Fortes
+[2-3 pontos concretos]
+
+### Pontos de Melhoria
+[2-3 pontos com sugestão de ação]
+
+### Classificação
+[Aprovado com distinção (2.5-3.0) / Aprovado (2.0-2.4) / Aprovado com ressalvas (1.5-1.9) / Não aprovado (< 1.5)]
+
+### Tópicos da Trilha para Reforço
+[Se score < 2.5: quais tópicos revisitar — MCP, SDD, AGENTS.md, Skills]
+```
+
+Se avaliar mais de um exercício, produza uma seção por exercício e, ao final, uma tabela resumo com os scores.
