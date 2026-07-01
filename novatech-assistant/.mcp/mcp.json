@@ -1,3 +1,41 @@
 {
-  "mcpServers": {}
+  "mcpServers": {
+    "filesystem-src": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "@modelcontextprotocol/server-filesystem",
+        "./src",
+        "./specs",
+        "./skills",
+        "./prompts",
+        "./tests",
+        "./infra"
+      ]
+    },
+    "filesystem-docs-readonly": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "@modelcontextprotocol/server-filesystem",
+        "./docs/novatech"
+      ]
+    },
+    "filesystem-corpus-readonly": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "@modelcontextprotocol/server-filesystem",
+        "./data/retrieval-corpus"
+      ]
+    },
+    "git": {
+      "command": "/Users/ian.pedro/.local/bin/uvx",
+      "args": ["mcp-server-git", "--repository", "."]
+    },
+    "memory": {
+      "command": "npx",
+      "args": ["-y", "@modelcontextprotocol/server-memory"]
+    }
+  }
 }
