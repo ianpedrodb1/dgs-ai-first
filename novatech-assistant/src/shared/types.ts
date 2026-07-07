@@ -17,6 +17,19 @@ export const QueryResponseSchema = z.object({
 
 export type QueryResponse = z.infer<typeof QueryResponseSchema>;
 
+export const AssistantResponseSchema = z
+  .object({
+    answer: z.string().min(1, "answer must not be empty"),
+    source_document: z.string(),
+    confidence_score: z
+      .number()
+      .min(0, "confidence_score must be >= 0")
+      .max(1, "confidence_score must be <= 1"),
+  })
+  .strict();
+
+export type AssistantResponse = z.infer<typeof AssistantResponseSchema>;
+
 export interface Chunk {
   id: string;
   content: string;

@@ -9,6 +9,8 @@
     "build": "tsc -p ."
   },
   "dependencies": {
+    "@azure/cosmos": "^4.1.0",
+    "@azure/functions": "^4.5.0",
     "pino": "^9.0.0"
   },
   "devDependencies": {

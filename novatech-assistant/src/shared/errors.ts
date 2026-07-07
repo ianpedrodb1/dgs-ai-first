@@ -21,3 +21,11 @@ export class CompletionError extends Error {
     this.name = "CompletionError";
   }
 }
+
+export class PersistenceError extends Error {
+  readonly statusCode = 503;
+  constructor(message: string, readonly cause?: unknown) {
+    super(message);
+    this.name = "PersistenceError";
+  }
+}
